@@ -13,8 +13,8 @@ import chardet
 from PyQt5.QtCore import (
     QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer)
 from PyQt5.QtGui import (
-    QColor, QFont, QFontMetrics, QIcon, QIntValidator, QKeySequence, QPainter,
-    QPalette, QPen, QPixmap, QTextCursor, QTextFormat)
+    QColor, QCursor, QFont, QFontMetrics, QIcon, QIntValidator, QKeySequence,
+    QPainter, QPalette, QPen, QPixmap, QTextCursor, QTextFormat)
 from PyQt5.QtWidgets import (
     QAction, QApplication, QDialog, QDialogButtonBox, QFileDialog, QFrame,
     QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -39,7 +39,7 @@ from worker import models as sync_models
 from worker.protocol import COUNTED_STAGES
 from data.theme import apply_theme, system_prefers_dark
 
-APP_VERSION = 'v0.7.0'
+APP_VERSION = 'v0.7.1'
 APP_NAME = 'intro no jutsu'
 
 PHRASE_START_RE = re.compile(r'^\s*(\d+)\s*=\s*E\s*"phrase_start"\s*$')
@@ -100,6 +100,11 @@ SHOUT_RE = re.compile(r'(!{3}|[A-Z]{2,})')
 
 def shouted(text):
     return SHOUT_RE.sub(r'<b>\1</b>', text).replace('\n', '<br>')
+
+
+def utf16_len(text):
+    return len(text.encode('utf-16-le', 'surrogatepass')) // 2
+
 
 JUTSU_NO_SLIDEUP = 'no_slideup'
 JUTSU_HIDE_NEXT = 'hide_next'
@@ -1879,6 +1884,80 @@ class ChartTextEdit(QPlainTextEdit):
         if touched:
             self.setExtraSelections(self._marks)
 
+    # -- text tag targets --------------------------------------------------
+
+    @staticmethod
+    def lyric_span(block):
+        text = block.text()
+        m = LYRIC_RE.match(text)
+        if not m:
+            return None
+        start = block.position() + utf16_len(text[:m.start(2)])
+        return start, start + utf16_len(m.group(2))
+
+    def _phrase_groups(self):
+        events = []
+        block = self.document().firstBlock()
+        while block.isValid():
+            text = block.text()
+            lyric = LYRIC_RE.match(text)
+            opens = PHRASE_START_RE.match(text)
+            closes = PHRASE_END_RE.match(text)
+            found = lyric or opens or closes
+            if found:
+                span = None
+                if lyric and lyric.group(2).strip() not in ('', '+'):
+                    span = self.lyric_span(block)
+                events.append((int(found.group(1)), block.blockNumber(),
+                               span, bool(opens), bool(closes)))
+            block = block.next()
+        events.sort(key=lambda event: event[0])
+
+        groups = [[]]
+        for _tick, row, span, opens, closes in events:
+            if opens:
+                groups.append([])
+            groups[-1].append((row, span))
+            if closes:
+                groups.append([])
+        return groups
+
+    def selected_spans(self):
+        cursor = self.textCursor()
+        low, high = cursor.selectionStart(), cursor.selectionEnd()
+        spans = []
+        for group in self._phrase_groups():
+            hits = [(max(low, span[0]), min(high, span[1]))
+                    for _row, span in group if span]
+            hits = [hit for hit in hits if hit[0] < hit[1]]
+            if hits:
+                spans.append((hits[0][0], hits[-1][1]))
+        return spans
+
+    def hovered_spans(self, paired):
+        target = self._hovered_block().blockNumber()
+        for group in self._phrase_groups():
+            if target not in [row for row, _span in group]:
+                continue
+            spans = [span for row, span in group
+                     if span and (paired or row >= target)]
+            if not spans:
+                return []
+            return [(spans[0][0], spans[-1][1] if paired else spans[0][1])]
+        return []
+
+    def _hovered_block(self):
+        spot = QCursor.pos()
+        view = self.viewport()
+        if QApplication.widgetAt(spot) is view:
+            y = view.mapFromGlobal(spot).y()
+            block = self.cursorForPosition(view.mapFromGlobal(spot)).block()
+            area = self.blockBoundingGeometry(block).translated(
+                self.contentOffset())
+            if area.top() <= y < area.bottom():
+                return block
+        return self.textCursor().block()
+
     # -- middle-button autoscroll (held) -----------------------------------
 
     def _auto_stop(self):
@@ -2318,33 +2397,51 @@ class MainWindow(QMainWindow):
         return action
 
     def _apply_tag(self, spec, menu=None):
+        edit = self.plainTextEdit
+        open_tag, close_tag = spec['open'], spec['close']
+        picked = False
         if menu is not None:
             menu.close()
-
-        cursor = self.plainTextEdit.textCursor()
-        block = cursor.block()
-        m = LYRIC_RE.match(block.text())
-        if not m:
-            QMessageBox.critical(self, 'error', 'text tags only apply to lyric lines.')
+            span = edit.lyric_span(edit.textCursor().block())
+            spans = [span] if span else []
+        else:
+            spans = edit.selected_spans()
+            picked = bool(spans)
+            if not picked:
+                spans = edit.hovered_spans(bool(close_tag))
+        if not spans:
+            QMessageBox.critical(
+                self, 'error',
+                'text tags only apply to lyrics.\n'
+                'hover over a phrase or highlight part of a lyric first.')
             return
 
-        open_tag, close_tag = spec['open'], spec['close']
         if spec.get('pick_color'):
             chosen = ColorPicker.get_color(QColor('#fca101'), self, 'text color')
             if not chosen.isValid():
                 return
             open_tag = '<color={}>'.format(chosen.name(QColor.HexRgb))
 
-        tick, lyric_text = m.group(1), m.group(2)
-        new_line = '{} = E "lyric {}{}{}"'.format(tick, open_tag, lyric_text, close_tag)
+        marks = [(end, close_tag) for _start, end in spans]
+        marks += [(start, open_tag) for start, _end in spans]
+        marks.sort(key=lambda mark: mark[0], reverse=True)
 
-        edit_cursor = QTextCursor(block)
+        edit_cursor = QTextCursor(edit.document())
         edit_cursor.beginEditBlock()
-        edit_cursor.movePosition(QTextCursor.StartOfBlock)
-        edit_cursor.movePosition(QTextCursor.EndOfBlock, QTextCursor.KeepAnchor)
-        edit_cursor.insertText(new_line)
+        for position, tag in marks:
+            edit_cursor.setPosition(position)
+            edit_cursor.insertText(tag)
         edit_cursor.endEditBlock()
-        self.plainTextEdit.setFocus()
+
+        if picked:
+            first = min(start for start, _end in spans)
+            last = max(end for _start, end in spans)
+            grown = len(open_tag) * len(spans) + len(close_tag) * (len(spans) - 1)
+            keep = edit.textCursor()
+            keep.setPosition(first + len(open_tag))
+            keep.setPosition(last + grown, QTextCursor.KeepAnchor)
+            edit.setTextCursor(keep)
+        edit.setFocus()
 
     # -- output preview ----------------------------------------------------
 

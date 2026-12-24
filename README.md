@@ -69,13 +69,32 @@ offset, small caps, monospace, character spacing, subscript, superscript.
 
 ![right clicking a lyric line showing the text tag buttons laid out like a word processor toolbar](docs/images/lyric-menu.png)
 
-tags wrap the whole lyric inside the quotes no matter where on the line you clicked
+the buttons wrap the one lyric you clicked, no matter where on the line you clicked
 
 ```
 1968 = E "lyric al-"   ->   1968 = E "lyric <b>al-</b>"
 ```
 
-you can rebind them in `setting.ini` under `[Shortcut]`
+the hotkeys wrap the whole phrase. hover over any line in it and hit the hotkey. the tag opens
+on the first lyric and closes on the last
+
+```
+1920 = E "phrase_start"        1920 = E "phrase_start"
+1968 = E "lyric al-"      ->   1968 = E "lyric <b>al-"
+2016 = E "lyric right"         2016 = E "lyric right"
+2064 = E "lyric then"          2064 = E "lyric then</b>"
+```
+
+highlight something first and the hotkey only wraps what you highlighted
+
+```
+1968 = E "lyric two words"   ->   1968 = E "lyric two <b>words</b>"
+```
+
+line break has no closing tag, so its hotkey just puts it in front of the lyric youre hovering
+over or whatever you highlighted
+
+you can rebind the hotkeys in `setting.ini` under `[Shortcut]`
 
 ![the hotkeys window listing every binding grouped by file, edit, text tags and output preview](docs/images/hotkeys.png)
 

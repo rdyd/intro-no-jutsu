@@ -20,6 +20,7 @@ EXCLUDES = [
     'multiprocessing', 'asyncio', 'concurrent', 'xml', 'sqlite3',
     'tkinter', 'PIL', 'numpy',
     '_hashlib',
+    'psutil', 'win32pdh', 'pywintypes',
 ]
 
 # the worker needs numpy/onnxruntime/pyav to run the pipeline and
