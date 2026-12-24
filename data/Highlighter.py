@@ -28,7 +28,7 @@ class Highlighter(QSyntaxHighlighter):
         super(Highlighter, self).__init__(parent)
 
         colors = dict(DEFAULTS)
-        self.config = configparser.ConfigParser()
+        self.config = configparser.ConfigParser(interpolation=None)
         try:
             with open(settings_path(), encoding='utf-8') as f:
                 self.config.read_file(f)

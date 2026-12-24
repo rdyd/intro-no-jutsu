@@ -76,7 +76,7 @@ def _blend(base, accent, amount):
 class PreviewWindow(QWidget):
     closed = pyqtSignal()
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, volume=VOLUME_DEFAULT):
         super(PreviewWindow, self).__init__(parent, Qt.Window)
         self.setWindowTitle('output preview')
         self.resize(960, 540)
@@ -92,7 +92,7 @@ class PreviewWindow(QWidget):
 
         self.player = QMediaPlayer(self)
         self.player.setNotifyInterval(30)
-        self.player.setVolume(VOLUME_DEFAULT)
+        self.player.setVolume(volume)
         self.player.positionChanged.connect(self._on_position)
         self.player.stateChanged.connect(self._on_state)
 

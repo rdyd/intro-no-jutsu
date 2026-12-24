@@ -135,7 +135,7 @@ to the songs bpm
 | scrub | click or drag anywhere on the playback bar |
 | back 2 seconds | left arrow, or the `2s` button left of play |
 | forward 2 seconds | right arrow, or the `2s` button right of play |
-| volume | the slider on the right |
+| volume | the slider on the right. `preview_volume` in `setting.ini` sets where it starts, 0 to 100 |
 
 ---
 
@@ -298,7 +298,7 @@ errors and just dies silently
 main.py                 the whole ui
 worker_entry.py         entry point for the second exe
 intro-no-jutsu.spec     pyinstaller config (see build notes)
-setting.ini             colors, font, hotkeys, custom colors
+setting.ini             colors, font, hotkeys, custom colors, preview volume
 rdyd.ico / rdyd.png     app icon
 questionmark.opus       the sound the ? button on credits plays
 data/

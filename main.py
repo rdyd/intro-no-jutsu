@@ -28,7 +28,7 @@ from data.colorpicker import ColorPicker
 from data.Highlighter import Highlighter
 from data.LCJutsu import LyricColorJutsu
 from data.paths import app_dir, resource_dir, settings_path
-from data.preview import AUDIO_FILTER, PreviewWindow
+from data.preview import AUDIO_FILTER, VOLUME_DEFAULT, PreviewWindow
 from data.syncrunner import SyncRunner
 from data.timing import ChartTiming, parse_phrases
 from data.mixplayer import ORIGINAL_LEVEL, VOCAL_LEVEL, MixPlayer
@@ -1765,8 +1765,16 @@ class GlobalText(object):
     encoding = 'utf-8'
 
 
+def parse_volume(text):
+    try:
+        level = int(float(text.strip().rstrip('%')))
+    except (ValueError, OverflowError):
+        return VOLUME_DEFAULT
+    return max(0, min(100, level))
+
+
 def load_settings():
-    cfg = configparser.ConfigParser()
+    cfg = configparser.ConfigParser(interpolation=None)
     values = {
         'closing_lyric': DEFAULT_CLOSING_LYRIC,
         'hidden_lyric': DEFAULT_HIDDEN_LYRIC,
@@ -1774,6 +1782,7 @@ def load_settings():
         'font_size': '18',
         'font_color': '#FFF',
         'background_color': EDITOR_BG,
+        'preview_volume': str(VOLUME_DEFAULT),
         'path': '',
         'temp_path': '',
     }
@@ -2462,7 +2471,8 @@ class MainWindow(QMainWindow):
         if not audio:
             return None
         if self._preview is None:
-            self._preview = PreviewWindow(self)
+            self._preview = PreviewWindow(
+                self, parse_volume(self.settings['preview_volume']))
             self._preview.closed.connect(self._on_preview_closed)
             self._preview.set_audio(audio)
         elif self._preview.audio_path() != audio:
